@@ -1,0 +1,13 @@
+{
+  "name": "convertisseur-segment4",
+  "version": "1.0.0",
+  "description": "Convertisseur livraison Segment 4 - Outil web local ou Railway",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

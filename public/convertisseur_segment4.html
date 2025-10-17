@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Convertisseur Segment 4 – Secure (Chrome/Windows)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0b1020;--card:#121a33;--muted:#9fb3ff;--line:#1f2a52;--accent:#5d8bff}
+*{box-sizing:border-box;font-family:Segoe UI,Arial,sans-serif}
+body{margin:0;background:var(--bg);color:#fff}
+header{padding:20px;border-bottom:1px solid var(--line);text-align:center}
+h1{margin:0;font-size:22px}
+main{max-width:1100px;margin:20px auto;padding:0 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.drop{border:2px dashed #2a3a78;border-radius:12px;padding:20px;text-align:center;background:#0f1733;cursor:pointer;transition:.2s}
+.drop.drag{border-color:var(--accent);box-shadow:0 0 0 3px rgba(93,139,255,.2) inset}
+.note{color:var(--muted);font-size:13px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{background:var(--accent);border:0;border-radius:10px;color:#fff;padding:10px 14px;cursor:pointer;font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+select,input[type='number']{background:#0f1733;color:#fff;border:1px solid #2a3a78;border-radius:10px;padding:8px 10px}
+.scroller{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+th{background:#0f1733;position:sticky;top:0;color:var(--muted);text-align:left}
+.badges{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.pill{border:1px solid #2a3a78;color:var(--muted);border-radius:999px;padding:6px 10px;font-size:12px}
+#banner{position:fixed;left:50%;top:15%;transform:translate(-50%,-50%);background:rgba(93,139,255,.95);color:#fff;padding:14px 18px;border-radius:12px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:9999;display:none}
+#banner.show{display:block;animation:fadeout 2s forwards}@keyframes fadeout{0%{opacity:1}80%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Convertisseur Livraison — Segment 4</h1>
+  <div class="note">Version sécurisée Chrome/Windows — Glisser-déposer corrigé.</div>
+</header>
+<div id="banner">✅ Fichier chargé avec succès !</div>
+<main>
+  <section class="card">
+    <h3>1) Import du fichier brut</h3>
+    <div id="drop" class="drop"><strong>Dépose ton fichier ici</strong> ou clique pour parcourir<br><span class="note">.csv / .tsv depuis Excel (TMS export).</span></div>
+    <input id="file" type="file" accept=".csv,.tsv,.txt" hidden>
+    <div class="badges">
+      <span id="badgeDelim" class="pill">Délimiteur : —</span>
+      <span id="badgeRows" class="pill">Lignes : 0</span>
+      <span id="badgeCols" class="pill">Colonnes : 0</span>
+      <span id="badgeStatus" class="pill">Statut : en attente</span>
+    </div>
+  </section>
+  <section class="card">
+    <h3>2) Options</h3>
+    <div class="row">
+      <label for="deptSel" class="note">Département :</label>
+      <select id="deptSel"><option value="">— Tous —</option></select>
+      <label for="limit" class="note">Aperçu (lignes) :</label>
+      <input id="limit" type="number" min="20" max="5000" value="200">
+      <button id="refresh">Rafraîchir</button>
+      <button id="dlClean" disabled>Télécharger CSV Clean</button>
+      <button id="dlKPI" disabled>Télécharger CSV KPI</button>
+    </div>
+    <div class="note" id="msg"></div>
+  </section>
+  <section class="card"><h3>3) Aperçu des données normalisées</h3><div class="scroller"><table id="preview"><thead></thead><tbody></tbody></table></div></section>
+  <section class="card"><h3>4) Résumé KPI</h3><div class="scroller"><table id="kpi"><thead></thead><tbody></tbody></table></div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),banner=$("#banner"),drop=$("#drop"),file=$("#file");
+function showBanner(){banner.classList.remove('show');void banner.offsetWidth;banner.classList.add('show');setTimeout(()=>banner.classList.remove('show'),2000);}
+['dragenter','dragover','dragleave','drop'].forEach(ev=>{document.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();},false);});
+drop.addEventListener('dragenter',()=>drop.classList.add('drag'));drop.addEventListener('dragleave',()=>drop.classList.remove('drag'));
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drag');});
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drag');const f=e.dataTransfer?.files?.[0];if(f)readFile(f);});
+drop.addEventListener('click',()=>file.click());
+file.addEventListener('change',e=>{const f=e.target.files?.[0];if(f)readFile(f);});
+function detectDelimiter(l){const d=['\\t','; ',','];let b='\\t',n=0;for(const x of d){const c=l.split(x).length;if(c>n){b=x;n=c}}return b;}
+function parseLines(t){return t.replace(/\\uFEFF/g,'').replace(/\\r\\n?/g,'\\n').split('\\n').filter(l=>l.length>0);}
+function normalizeHeader(h){return(h||'').toString().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replaceAll(/[’'`]/g,\"'\").replace(/[^a-z0-9\\s]/g,' ').replace(/\\s+/g,' ').trim();}
+function extractDept(c){const d=(c||'').replace(/\\D/g,'');if(!d)return'';return d.startsWith('97')||d.startsWith('98')?d.slice(0,3):d.slice(0,2);}
+function normBool(x){const s=(x||'').trim().toLowerCase();return['1','oui','yes','true','vrai','x'].includes(s)?'Oui':'Non';}
+function parseDateTime(d,t){const dd=(d||'').trim(),tt=(t||'').trim();if(!dd&&!tt)return'';let Y,M,D;if(/\\d{2}\\/\\d{2}\\/\\d{4}/.test(dd)){[D,M,Y]=dd.split('/').map(Number);}else if(/\\d{4}-\\d{2}-\\d{2}/.test(dd)){[Y,M,D]=dd.split('-').map(Number);}let h=0,m=0;if(tt){const p=tt.replace('h',':').replace('.',':').match(/(\\d{1,2})[:]?([0-9]{0,2})/);if(p){h=+p[1]||0;m=+p[2]||0;}}return Y?`${Y}-${String(M).padStart(2,'0')}-${String(D).padStart(2,'0')} ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`:'';}
+const MAP={date_mise:[\"date de mise\"],heure_mise:[\"heure de mise\"],tournee:[\"n de tournee\",\"n° de tournee\"],num_bl:[\"n de bl\",\"n° de bl\"],type_prest:[\"code prestation\",\"prestation\"],code_st:[\"code sous traitant\"],date_emarg:[\"date emargement\"],heure_emarg:[\"heure emargement\"],anomalie:[\"anomalie\"],motif:[\"motif\"],cp:[\"cp destinataire\"],ville:[\"ville destinataire\"],controle:[\"controle\"],heure_ctrl:[\"heure ctrlclient\"]};
+function buildIndex(h){const n=h.map(normalizeHeader),i={};for(const[k,a]of Object.entries(MAP)){let f=-1;for(const x of a){const j=n.indexOf(normalizeHeader(x));if(j!==-1){f=j;break;}}i[k]=f;}return i;}
+let HEADERS=[],RAW=[],CLEAN=[],KPI=[];
+function buildClean(h,rows){const id=buildIndex(h),out=[];for(const r of rows){const g=i=>i>=0?r[i]:'';const cp=g(id.cp),dept=extractDept(cp);out.push({mise_en_tournee:parseDateTime(g(id.date_mise),g(id.heure_mise)),tournee:g(id.tournee),num_colis:g(id.num_bl),type_prestation:(g(id.type_prest)||'').toUpperCase(),code_sous_traitant:g(id.code_st),emargement:parseDateTime(g(id.date_emarg),g(id.heure_emarg)),code_anomalie:g(id.anomalie),motif:g(id.motif),cp_dest:cp,dept:dept,ville:g(id.ville),cliquage_controle:normBool(g(id.controle)),cliquage_datetime:parseDateTime('',g(id.heure_ctrl))});}return out;}
+function buildKPI(c){const m={};for(const r of c){const k=r.dept+'|'+r.type_prestation;if(!m[k])m[k]={dept:r.dept,type_prestation:r.type_prestation,expeditions:0,emargements:0,cliquages:0};m[k].expeditions++;if(r.emargement)m[k].emargements++;if(r.cliquage_controle==='Oui')m[k].cliquages++;}return Object.values(m).map(o=>({...o,taux_emargement_pct:(o.emargements*100/o.expeditions).toFixed(1),taux_cliquage_pct:(o.cliquages*100/o.expeditions).toFixed(1)}));}
+function toTable(t,r){const h=t.querySelector('thead'),b=t.querySelector('tbody');h.innerHTML='';b.innerHTML='';if(!r.length){h.innerHTML='<tr><th>(aucune donnée)</th></tr>';return;}const c=Object.keys(r[0]);h.innerHTML='<tr>'+c.map(x=>`<th>${x}</th>`).join('')+'</tr>';for(const e of r.slice(0,200)){b.innerHTML+= '<tr>'+c.map(x=>`<td>${e[x]||''}</td>`).join('')+'</tr>';}};
+function readFile(f){const fr=new FileReader();fr.onload=e=>{const txt=e.target.result,lines=parseLines(txt);if(!lines.length)return;const d=detectDelimiter(lines[0]);HEADERS=lines[0].split(d);RAW=lines.slice(1).map(l=>l.split(d));CLEAN=buildClean(HEADERS,RAW);KPI=buildKPI(CLEAN);toTable($('#preview'),CLEAN);toTable($('#kpi'),KPI);showBanner();};fr.readAsText(f,'windows-1252');}
+</script>
+</body>
+</html>

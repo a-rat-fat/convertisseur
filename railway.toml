@@ -1,0 +1,16 @@
+# railway.toml – Configuration du projet "Convertisseur Segment 4"
+
+[build]
+builder = "NIXPACKS"
+buildCommand = "npm install"
+
+[start]
+cmd = "node server.js"
+
+[env]
+PORT = "3000"
+
+[deploy]
+healthcheckPath = "/"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
